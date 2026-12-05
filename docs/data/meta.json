@@ -1,16 +1,16 @@
 {
- "cierre": "2026-12-03",
- "liquidacion": "2026-12-04",
- "caucion_tna": 0.2394,
- "generado": "2026-12-04T10:43:47+00:00",
+ "cierre": "2026-12-04",
+ "liquidacion": "2026-12-07",
+ "caucion_tna": 0.24309999999999998,
+ "generado": "2026-12-05T02:58:10+00:00",
  "fuente": {
   "mercado": "https://tablero.bymaeduca.com.ar/",
   "cobro": "chamomberg.com > ISIN > BYMA",
   "vivo": "data912.com (lo pide el navegador)"
  },
  "conteos": {
-  "ons.json": 220,
-  "pagos.json": 1929,
+  "ons.json": 219,
+  "pagos.json": 1923,
   "soberanos.json": 37,
   "pesos.json": 45
  },
@@ -34,8 +34,10 @@
   "DKC1O",
   "IRCQO",
   "HJCGO",
+  "HJCLO",
   "HJCMO",
   "LOC7O",
+  "RUCDO",
   "OTS7O",
   "ZPC3O",
   "ZPC5O",
