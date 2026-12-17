@@ -1,56 +1,53 @@
 {
- "cierre": "2026-12-15",
- "liquidacion": "2026-12-16",
- "caucion_tna": 0.2369,
- "generado": "2026-12-16T09:35:42+00:00",
+ "cierre": "2026-12-16",
+ "liquidacion": "2026-12-17",
+ "caucion_tna": 0.23079999999999998,
+ "generado": "2026-12-17T01:52:21+00:00",
  "fuente": {
   "mercado": "https://tablero.bymaeduca.com.ar/",
   "cobro": "chamomberg.com > ISIN > BYMA",
   "vivo": "data912.com (lo pide el navegador)"
  },
  "conteos": {
-  "ons.json": 194,
-  "pagos.json": 1765,
+  "ons.json": 217,
+  "pagos.json": 1905,
   "soberanos.json": 37,
   "pesos.json": 43
  },
- "ons_chamomberg": 117,
+ "ons_chamomberg": 140,
  "sin_flujos": [],
  "flujos_cronograma": [
   "SNSDO",
   "CO24D"
  ],
- "flujos_chamomberg": [],
+ "flujos_chamomberg": [
+  "RC7CO",
+  "NZC2O",
+  "NZC5O",
+  "BGC5O",
+  "BGC6O",
+  "NPCFO",
+  "CIC9O",
+  "CP37O",
+  "CRCJO",
+  "DKC1O",
+  "IRCQO",
+  "HJCGO",
+  "HJCMO",
+  "LOC7O",
+  "OTS7O",
+  "ZPC3O",
+  "ZPC5O",
+  "ZPC6O",
+  "PFC4O",
+  "PECGO",
+  "SBC4O",
+  "YM37O"
+ ],
  "flujos_manuales": [
   "CICDO"
  ],
- "chamomberg_sin_dato": [
-  "EAC4O",
-  "CIC7O",
-  "DNC3O",
-  "CP37O",
-  "YM37O",
-  "CIC9O",
-  "IRCQO",
-  "ZPC3O",
-  "BGC5O",
-  "CRCJO",
-  "BGC6O",
-  "DKC1O",
-  "HJCGO",
-  "PECGO",
-  "HJCMO",
-  "NZC2O",
-  "ZPC5O",
-  "NZC5O",
-  "SBC4O",
-  "RC7CO",
-  "NPCFO",
-  "LOC7O",
-  "PFC4O",
-  "OTS7O",
-  "ZPC6O"
- ],
+ "chamomberg_sin_dato": [],
  "cupon_corregido": [
   "SBC2O"
  ],
@@ -60,7 +57,7 @@
   "n": 21
  },
  "tesoro": {
-  "fecha": "2026-12-15",
+  "fecha": "2026-12-16",
   "fuente": "U.S. Treasury, par yield curve",
   "convencion": "efectiva anual (desde la tasa par semestral)",
   "curva": [
@@ -78,35 +75,35 @@
    ],
    [
     1,
-    0.04725
+    0.04745
    ],
    [
     2,
-    0.04725
+    0.04765
    ],
    [
     3,
-    0.04714
+    0.04755
    ],
    [
     5,
-    0.04714
-   ],
-   [
-    7,
     0.04786
    ],
    [
+    7,
+    0.04858
+   ],
+   [
     10,
-    0.04899
+    0.0496
    ],
    [
     20,
-    0.05339
+    0.05401
    ],
    [
     30,
-    0.05309
+    0.0537
    ]
   ]
  }
