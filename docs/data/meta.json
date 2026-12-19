@@ -1,8 +1,8 @@
 {
- "cierre": "2026-12-17",
- "liquidacion": "2026-12-18",
- "caucion_tna": 0.223,
- "generado": "2026-12-18T00:51:31+00:00",
+ "cierre": "2026-12-18",
+ "liquidacion": "2026-12-21",
+ "caucion_tna": 0.22010000000000002,
+ "generado": "2026-12-19T00:45:54+00:00",
  "fuente": {
   "mercado": "https://tablero.bymaeduca.com.ar/",
   "cobro": "chamomberg.com > ISIN > BYMA",
@@ -10,7 +10,7 @@
  },
  "conteos": {
   "ons.json": 217,
-  "pagos.json": 1905,
+  "pagos.json": 1903,
   "soberanos.json": 37,
   "pesos.json": 43
  },
@@ -57,7 +57,7 @@
   "n": 21
  },
  "tesoro": {
-  "fecha": "2026-12-17",
+  "fecha": "2026-12-18",
   "fuente": "U.S. Treasury, par yield curve",
   "convencion": "efectiva anual (desde la tasa par semestral)",
   "curva": [
@@ -67,15 +67,15 @@
    ],
    [
     0.25,
-    0.04448
+    0.04469
    ],
    [
     0.5,
-    0.04653
+    0.04663
    ],
    [
     1,
-    0.04786
+    0.04796
    ],
    [
     2,
@@ -83,7 +83,7 @@
    ],
    [
     3,
-    0.04868
+    0.04878
    ],
    [
     5,
@@ -91,11 +91,11 @@
    ],
    [
     7,
-    0.0495
+    0.0494
    ],
    [
     10,
-    0.05052
+    0.05042
    ],
    [
     20,
@@ -103,7 +103,7 @@
    ],
    [
     30,
-    0.05452
+    0.05442
    ]
   ]
  }
