@@ -1,5 +1,5 @@
 // Pruebas del motor de bonos (docs/js/calc.js). Correr: ~/.bun/bin/bun test (desde mesa-ons/).
-import { test, expect } from "bun:test";
+import { test, expect, describe } from "bun:test";
 import { vp, tir, duration, fijarFeriados, esHabil, habilDesde, dias, alinear, valorAl,
          redondearVN, vnValido, pase, flujosPrimaria, resolver } from "../docs/js/calc.js";
 
@@ -117,4 +117,42 @@ test("bono que cotiza por residual (tipo ARC1): escalar flujos = precio por orig
   expect(tir(fl, px)).toBeLessThan(0);                          // leído por original: absurdo
   expect(tir(esc, px)).toBeCloseTo(tir(fl, px * vr / 100), 9);  // escalar flujos ≡ bajar el precio
   expect(tir(esc, px)).toBeGreaterThan(0.01);
+});
+
+// ---------- calificaciones: dos escalas que no se mezclan ----------
+import { ESCALA, rangoInt, rangoLocal, califDe } from "../docs/js/calc.js";
+describe("calificaciones", () => {
+  const n = i => i == null ? null : ESCALA[i];
+  test("internacional: S&P tal cual y Moody's traducida", () => {
+    expect(n(rangoInt("B-"))).toBe("B-");
+    expect(n(rangoInt("B2"))).toBe("B");
+    expect(n(rangoInt("Caa1"))).toBe("CCC+");
+  });
+  test("una nota nacional nunca entra como internacional", () => {
+    expect(rangoInt("AA(arg)")).toBe(null);
+    expect(rangoInt("AA+.ar")).toBe(null);
+  });
+  test("nacional: por sus letras, «A1» no es A+", () => {
+    expect(n(rangoLocal("AAA(arg)"))).toBe("AAA");
+    expect(n(rangoLocal("AA-.ar"))).toBe("AA-");
+    expect(rangoLocal("A1")).toBe(null);
+  });
+  test("campo oficial: notas B, emisor B-, nacional aparte", () => {
+    const c = califDe({ calif: { int: "B", emisor: "B-", local: "AAA(arg)", origen: "agencias", aviso: null } });
+    expect(n(c.int)).toBe("B"); expect(n(c.emisor)).toBe("B-"); expect(c.local).toBe("AAA(arg)"); expect(n(c.loc)).toBe("AAA");
+  });
+  test("sin internacional y local AA o mejor: la del soberano, rotulada", () => {
+    const c = califDe({ calif: { int: "B-", emisor: null, local: "AA-(arg)", origen: "la del soberano (local AA o mejor)", aviso: null } });
+    expect(n(c.int)).toBe("B-"); expect(c.soberano).toBe(true);
+  });
+  test("emisor igual a las notas no se muestra; el aviso pasa", () => {
+    const c = califDe({ calif: { int: "B+", emisor: "B+", local: null, origen: "agencias", aviso: "la agencia no actúa" } });
+    expect(c.emisor).toBe(null); expect(c.aviso).toBe("la agencia no actúa");
+  });
+  test("respaldo chamomberg: solo BB+ o peor es internacional; lo alto queda como local", () => {
+    const c = califDe({ calificacion: "AA+/B-" });
+    expect(n(c.int)).toBe("B-"); expect(c.local).toBe("AA+"); expect(c.origen).toBe("chamomberg");
+    const d = califDe({ calificacion: "A1" });
+    expect(d.int).toBe(null); expect(d.loc).toBe(null);
+  });
 });

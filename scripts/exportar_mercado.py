@@ -28,6 +28,7 @@ CHAMO = RAIZ / "data/reference/ons-chamomberg.csv"
 MANUALES = RAIZ / "data/reference/flujos-manuales.csv"  # ONs que no están en BYMA ni en chamomberg
 LAMINAS = RAIZ / "data/reference/laminas.csv"  # regla de negociación confirmada en el prospecto: manda sobre chamomberg
 COBRO = RAIZ / "data/reference/cobro.csv"  # moneda de cobro decidida a mano, manda sobre todo lo demás
+CALIF = RAIZ / "data/reference/calificaciones.csv"  # agencias, de scripts/exportar_calificaciones.py (corre en local)
 CUPONES = RAIZ / "data/reference/cupones.csv"  # cupón confirmado en el suplemento de precio, cuando BYMA publica otro
 URL = "https://tablero.bymaeduca.com.ar/"
 CHAMO_WEB = "https://chamomberg.com/"
@@ -226,6 +227,28 @@ def historia(hi, tk):
             "dtir_pb": round((tirs[-1] - tirs[0]) * 100) if len(tirs) >= 10 else None}
 
 
+def _nom(s):
+    return " ".join(str(s or "").replace("\xa0", " ").split()).upper()
+
+
+def calificaciones_oficiales(ons):
+    """Pega a cada ON la calificación de las agencias (`calif`): internacional = mínima de las notas, la del emisor al lado
+    si difiere, la nacional aparte. Cruza por ticker y, si no, por emisor (BYMA y el archivo no siempre listan los mismos
+    tickers). Sin fila en el archivo, `calif` queda null y la página usa la de chamomberg rotulada como tal."""
+    if not CALIF.exists():
+        return 0
+    filas = list(csv.DictReader(CALIF.open(encoding="utf-8")))
+    por_tk = {tk: f for f in filas for tk in f["tickers"].split()}
+    por_nom = {_nom(f["emisor"]): f for f in filas}
+    n = 0
+    for o in ons:
+        f = por_tk.get(o["tk"]) or por_nom.get(_nom(o["emisor"]))
+        o["calif"] = {"int": f["internacional"] or None, "emisor": f["emisor_int"] or None, "local": f["local"] or None,
+                      "origen": f["origen"] or None, "aviso": f["aviso"] or None} if f else None
+        n += f is not None
+    return n
+
+
 def main():
     d = cargar()
     chamo = chamomberg()
@@ -294,6 +317,8 @@ def main():
                 if len(cand) == 1:
                     o["emisor"] = next(iter(cand))
                     break
+    n_calif = calificaciones_oficiales(ons)
+    print(f"calificaciones de agencias: {n_calif} de {len(ons)} ONs")
     # regla de negociación: lámina mínima y de ahí de a `incremento`. El mínimo: laminas.csv (prospecto) > ficha técnica de BYMA
     # > chamomberg. El incremento no lo publica nadie: laminas.csv o null, y la página lo infiere de las cantidades en las puntas
     manual = {}

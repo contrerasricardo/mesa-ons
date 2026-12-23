@@ -1,8 +1,8 @@
 // STP (Sales Trader Personal): cierre de BYMA (docs/data, lo regenera la Action cada día hábil) + puntas en vivo de data912 y BYMA Data.
 // Comprar se mide a la punta vendedora (ask) y vender a la compradora (bid); para un bono que cobra CCL, la TIR de la
 // línea D supone canje cero al cobro. La TIR de cierre nunca se mezcla con el precio vivo.
-import { tir, vp, duration, convexidad, liquidacionHoy, alinear, dias, pase, fijarFeriados, habilDesde, flujosPrimaria, resolver, valorAl, redondearVN, vnValido } from "./calc.js?v=20261218a";
-import { crearMotor } from "./pesos.js?v=20261218a";
+import { tir, vp, duration, convexidad, liquidacionHoy, alinear, dias, pase, fijarFeriados, habilDesde, flujosPrimaria, resolver, valorAl, redondearVN, vnValido, ESCALA, califDe } from "./calc.js?v=20261223a";
+import { crearMotor } from "./pesos.js?v=20261223a";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -445,7 +445,7 @@ function ficha(b) {
       ${dato("Vencimiento", fecha(b.vencimiento))}${dato("Cupón", pct(b.cupon))}${dato("Frecuencia", esc(b.frecuencia || "—"))}
       ${dato("Valor residual", num(b.vr))}${dato("Cierre", num(b.px, usd ? 2 : 3))}${dato("TIR cierre", pct(b.ytm))}
       ${dato("DM cierre", num(b.dm))}${cj != null ? dato("Canje D/C", pct(cj, 1)) : ""}
-      ${b.calificacion ? dato("Calificación", esc(b.calificacion)) : ""}${b.fuente_flujos && b.fuente_flujos !== "BYMA" ? dato("Flujos", esc(b.fuente_flujos)) : ""}
+      ${(() => { const c = calif(b); return c.int != null || c.local ? dato("Calificación", califHtml(c)) : ""; })()}${b.fuente_flujos && b.fuente_flujos !== "BYMA" ? dato("Flujos", esc(b.fuente_flujos)) : ""}
     </div>
     <div class="tabla-caja"><table><thead><tr><th>Línea</th><th class="n">Compra</th><th class="n">VN oferta</th><th class="n">TIR</th><th class="n">Venta</th><th class="n">VN demanda</th><th class="n">TIR</th><th class="n">Puntas</th><th class="n">DM</th><th class="n">Vol. negociado</th></tr></thead><tbody>
       ${vivos.map(([l, v]) => `<tr><td>${esc(b.lineas[l])}${v?.fuente === "BYMA" ? ` <span class="etq" title="Sin puntas en data912: puntas de BYMA, con 20 minutos de demora">BYMA</span>` : ""}</td><td class="n">${num(v?.ask, usd ? 2 : 3)}</td><td class="n">${v?.qAsk > 0 ? num(v.qAsk, 0) : "—"}</td><td class="n">${pct(v?.tAsk)}</td><td class="n">${num(v?.bid, usd ? 2 : 3)}</td><td class="n">${v?.qBid > 0 ? num(v.qBid, 0) : "—"}</td><td class="n">${pct(v?.tBid)}</td><td class="n ${v?.ancho > 0.01 ? "aviso" : ""}">${pct(v?.ancho)}</td><td class="n">${num(v?.dm)}</td><td class="n">${num(v?.vol, 0)}</td></tr>`).join("")}
@@ -796,37 +796,32 @@ function resultadoPase(A, B, vA, vB) {
     </div>`;
 }
 
-// Calificación: la columna de chamomberg mezcla escalas; se pasa a la escala S&P y se separa en internacional (BB+ o peor:
-// ningún corporativo argentino califica más arriba afuera) y local (lo de arriba, o con «(arg)»/«.ar»). Si el bono no trae
-// la internacional, hereda la peor del emisor. La internacional ordena; la local solo desempata.
-const ESCALA = ["AAA", "AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-", "B+", "B", "B-", "CCC+", "CCC", "CCC-", "CC", "C", "D"];
-const MOODYS = { Aaa: "AAA", Aa1: "AA+", Aa2: "AA", Aa3: "AA-", A1: "A+", A2: "A", A3: "A-", Baa1: "BBB+", Baa2: "BBB", Baa3: "BBB-", Ba1: "BB+", Ba2: "BB", Ba3: "BB-", B1: "B+", B2: "B", B3: "B-", Caa1: "CCC+", Caa2: "CCC", Caa3: "CCC-", Ca: "CC" };
-function leerCalif(txt) {
-  const out = { int: null, loc: null };
-  for (let t of String(txt || "").split("/")) {
-    t = t.trim(); const local = /\(arg\)|\.ar$/i.test(t); t = t.replace(/\(arg\)|\.ar$/i, "").trim();
-    const sp = MOODYS[t] || t.toUpperCase(), i = ESCALA.indexOf(sp);
-    if (i < 0) continue;
-    const k = !local && i >= ESCALA.indexOf("BB+") ? "int" : "loc";
-    if (out[k] == null || i > out[k]) out[k] = i;
-  }
-  return out;
-}
+// Calificación (califDe, en calc.js): internacional de las agencias, la mínima de las notas, que ordena; la del emisor al
+// lado si difiere; la nacional aparte y solo desempata. Sin internacional y con local AA o mejor: la del soberano,
+// rotulada. Un bono sin nota hereda la peor internacional de su emisor («emisor»).
 let califEmisor = null;
 function calif(b) {
   if (!califEmisor) {
     califEmisor = new Map();
-    for (const o of E.ons) {
-      const c = leerCalif(o.calificacion), e = califEmisor.get(o.emisor) || { int: null, loc: null };
-      for (const k of ["int", "loc"]) if (c[k] != null && (e[k] == null || c[k] > e[k])) e[k] = c[k];
-      califEmisor.set(o.emisor, e);
-    }
+    for (const o of E.ons) { const c = califDe(o), e = califEmisor.get(o.emisor); if (c.int != null && (e == null || c.int > e)) califEmisor.set(o.emisor, c.int); }
   }
-  const c = leerCalif(b.calificacion), e = califEmisor.get(b.emisor) || {};
-  return { int: c.int ?? e.int ?? null, loc: c.loc ?? e.loc ?? null, heredada: c.int == null && e.int != null };
+  const c = califDe(b), e = califEmisor.get(b.emisor);
+  return c.int == null && e != null ? { ...c, int: e, heredada: true } : { ...c, heredada: false };
 }
 const nCalif = c => (c.int ?? 99) * 100 + (c.loc ?? 99);
-const grupoCalif = c => c.int != null ? `Internacional ${ESCALA[c.int]}` : c.loc != null ? `Sin internacional · local ${ESCALA[c.loc]}` : "Sin calificación cargada";
+const grupoCalif = c => c.int != null ? `Internacional ${ESCALA[c.int]}` : c.local ? `Sin internacional · local ${c.local}` : "Sin calificación cargada";
+// celda de calificación: internacional en negrita, marcas (emisor, soberano, aviso) y la nacional en chico
+function califHtml(c, { local = true } = {}) {
+  if (c.int == null && !c.local) return "—";
+  const tit = [c.soberano ? "Sin nota internacional: se toma la del soberano (local AA o mejor)" : "",
+    c.emisor != null ? `Nota del emisor: ${ESCALA[c.emisor]} (las notas, ${ESCALA[c.int]})` : "",
+    c.heredada ? "El bono no trae nota: hereda la peor del emisor" : "",
+    c.aviso ? `Ojo: ${c.aviso}` : "", c.origen === "chamomberg" ? "Fuente: chamomberg, sin cruzar con las agencias" : ""].filter(Boolean).join(" · ");
+  const marcas = [c.emisor != null ? `emisor ${ESCALA[c.emisor]}` : "", c.soberano ? "soberano" : "", c.heredada ? "emisor" : ""].filter(Boolean);
+  return `<span${tit ? ` title="${esc(tit)}"` : ""}>${c.int != null ? `<b>${ESCALA[c.int]}</b>` : "—"}${c.aviso ? ' <span class="aviso">⚠</span>' : ""}`
+    + (marcas.length ? ` <small class="cant">${esc(marcas.join(" · "))}</small>` : "")
+    + (local && c.local ? ` <small class="cant">${esc(c.local)}</small>` : "") + "</span>";
+}
 
 // Rotaciones: el bono que vendo contra todos los que tienen punta vendedora en la línea, con el mismo cálculo del pase
 // (flujos exactos, comisiones, reinversión). Excelente = suma, aguanta el colchón y no alarga la duration modificada;
@@ -891,7 +886,7 @@ function rotaciones(A, vA, universo) {
     { k: "tk", t: "Compro", f: x => `<span class="tk">${esc(x.B.tk)}</span>`, v: x => x.B.tk },
     { k: "ver", t: "Rotación", f: x => ETQ[x.ver], v: x => ({ excelente: 3, buena: 2, fina: 1, pierde: 0 })[x.ver] },
     { k: "emisor", t: "Emisor", cls: "emisor ocultar-movil", f: x => esc(x.B.emisor), v: x => x.B.emisor },
-    { k: "calif", t: "Calif.", f: x => (x.c.int != null ? `<b>${ESCALA[x.c.int]}</b>${x.c.heredada ? ' <small class="cant">emisor</small>' : ""}` : "—") + (x.c.loc != null ? ` <small class="cant">${ESCALA[x.c.loc]} local</small>` : ""), v: x => -nCalif(x.c), titulo: "Internacional en negrita (manda); local al lado. «emisor»: el bono no la trae y hereda la peor del emisor" },
+    { k: "calif", t: "Calif.", f: x => califHtml(x.c), v: x => -nCalif(x.c), titulo: "Internacional de las agencias en negrita (manda, la mínima de las notas); escala nacional al lado, en chico. «soberano»: sin nota internacional, toma la del país. ⚠: nota con reparos (pasá el mouse)" },
     { k: "vto", t: "Vence", f: x => fecha(x.B.vencimiento), v: x => x.B.vencimiento },
     { k: "cobra", t: "Cobra", cls: "ocultar-movil", f: x => esc(x.B.cobra), v: x => x.B.cobra },
     { k: "tir", t: "TIR", n: 1, f: x => pct(x.v.tAsk), v: x => x.v.tAsk },
@@ -1306,7 +1301,7 @@ function fichaCredito(x) {
   for (const r of bonos) r.v = ctx ? valorar({ ...r, em: x.em, x }, ctx) : { motivo: "—" };
   const imp = bonos.map(r => r.v.aImpl).filter(a => a != null).sort((p, q) => p - q);
   if (imp.length) L.push(`Riesgo país que el mercado le traslada, en cable y contra el soberano de la misma ley: <b>${pct(imp[Math.floor(imp.length / 2)], 0)}</b> en la mediana de sus bonos, contra ${pct(alphaDe(x.sector), 0)} que supone el modelo para ${esc(x.sector)}. ${imp[Math.floor(imp.length / 2)] > alphaDe(x.sector) + 0.1 ? "El mercado lo trata más pegado al país que el modelo: por eso el modelo lo ve barato. Si el modelo tiene razón, el premio se cobra cuando el mercado lo despegue del soberano." : imp[Math.floor(imp.length / 2)] < alphaDe(x.sector) - 0.1 ? "El mercado ya lo despega del país más de lo que supone el modelo." : "Mercado y modelo coinciden en cuánto del país carga."}`);
-  const filas = bonos.map(r => `<tr><td><span class="tk">${esc(r.b.tk)}</span></td><td>${leyDe(r.b)}</td><td>${r.b.cobra === "CCL" ? "cable" : "MEP"}</td><td>${fecha(r.b.vencimiento)}</td><td class="n">${num(r.dm)}</td><td>${esc(tramoDe(r.dm) || "—")}</td><td class="n">${TIRV(r.t)}</td><td class="n">${TIRC(r.v)}</td><td class="n">${pct(r.v.tj)}</td><td class="n">${num(r.v.px)}</td><td class="n">${num(r.v.pj)}</td><td class="n">${VAL_CAL(r.v)}</td><td class="n">${VAL_PB(r.v)}</td><td>${VAL_LEC(r.v)}</td><td>${r.c.int == null ? "—" : esc(ESCALA[r.c.int]) + (r.c.heredada ? ' <small class="suave">del emisor</small>' : "")}</td><td class="n">${r.b.vol > 0 ? num(r.b.vol / 1e3, 0) + " k" : "—"}</td></tr>`).join("");
+  const filas = bonos.map(r => `<tr><td><span class="tk">${esc(r.b.tk)}</span></td><td>${leyDe(r.b)}</td><td>${r.b.cobra === "CCL" ? "cable" : "MEP"}</td><td>${fecha(r.b.vencimiento)}</td><td class="n">${num(r.dm)}</td><td>${esc(tramoDe(r.dm) || "—")}</td><td class="n">${TIRV(r.t)}</td><td class="n">${TIRC(r.v)}</td><td class="n">${pct(r.v.tj)}</td><td class="n">${num(r.v.px)}</td><td class="n">${num(r.v.pj)}</td><td class="n">${VAL_CAL(r.v)}</td><td class="n">${VAL_PB(r.v)}</td><td>${VAL_LEC(r.v)}</td><td>${califHtml(r.c, { local: false })}</td><td class="n">${r.b.vol > 0 ? num(r.b.vol / 1e3, 0) + " k" : "—"}</td></tr>`).join("");
   return `<h4>Análisis de crédito</h4>${L.map(t => `<p class="nota">${t}</p>`).join("")}
     <div class="tabla-caja"><table><thead><tr><th>ON</th><th>Ley</th><th>Cobra</th><th>Vence</th><th class="n">DM</th><th>Tramo</th><th class="n" title="TIR en la línea en la que cobra">TIR</th><th class="n" title="TIR en dólar cable: la escala en la que se valúa. * = estimada con el canje">TIR cable</th><th class="n" title="Lo que el mercado paga en cable por un bono de su calidad, su ley y su duration">TIR justa</th><th class="n" title="Precio en cable">Precio C</th><th class="n">Precio justo</th><th class="n" title="TIR contra la TIR justa por su calidad, en pb: positivo = barato">Vs. calidad</th><th class="n" title="TIR contra su curva o sus pares: positivo = barato">Vs. curva</th><th>Lectura</th><th>Nota</th><th class="n">Vol. diario</th></tr></thead><tbody>${filas}</tbody></table></div>
     <p class="nota suave">TIR cable con * = precio MEP pasado a cable con el canje de mercado, con los mismos flujos (supone canje cero al cobro): es una estimación, no un precio operable. La TIR es al vencimiento: en una ON rescatable sobreestima lo que paga si el emisor la rescata antes (falta el OAS, y la base no trae las fechas de rescate). La matriz de S&P es global y de largo plazo; la nota de un corporativo argentino suele estar limitada por la del país. Cómo se valúa cada bono: ver la nota de «Valuación bono por bono» en Emisores.</p>`;
@@ -1442,8 +1437,6 @@ function fichaEmisor(x) {
 // ---------- carteras modelo ----------
 // Definición fija en docs/data/carteras.json (bonos y pesos); los números se recalculan acá: punta vendedora en vivo
 // de la línea en la que cobra cada bono (D = MEP, C = cable) y, sin puntas, el cierre de BYMA.
-// la base trae a veces la escala local junto a la global ("AA+/B-"): queda solo la global
-const global = s => (s || "").split("/").map(x => x.trim()).filter(x => x && !/^A/.test(x)).join(" / ");
 async function pCarteras() {
   const el = $("#p-carteras");
   if (!E.carteras || !E.emisores || !E.altman) {
@@ -1584,7 +1577,7 @@ async function pCarteras() {
     { k: "dm", t: "DM", n: 1, f: r => r.falta ? "—" : num(r.dm), v: r => r.dm },
     { k: "cx", t: "Convex.", n: 1, cls: "ocultar-movil", titulo: "Convexidad en años²", f: r => num(r.cx, 1), v: r => r.cx },
     { k: "cc", t: "Cupón corr.", n: 1, cls: "ocultar-movil", titulo: "Cupón anual sobre el precio", f: r => pct(r.cc), v: r => r.cc },
-    { k: "cal", t: "Rating", cls: "ocultar-movil", titulo: "Solo escala global (la escala local AA o AAA no se muestra)", f: r => esc(global(r.b?.calificacion) || "—"), v: r => global(r.b?.calificacion) },
+    { k: "cal", t: "Rating", cls: "ocultar-movil", titulo: "Internacional de las agencias (la mínima de las notas); la escala nacional no se muestra acá", f: r => r.b ? califHtml(calif(r.b), { local: false }) : "—", v: r => r.b ? -nCalif(calif(r.b)) : -9999 },
     { k: "vol", t: "Vol. diario", n: 1, cls: "ocultar-movil", titulo: "Volumen diario promedio en US$ (BYMA)", f: r => r.falta || !(r.b.vol > 0) ? "—" : num(r.b.vol / 1e3, 0) + " k", v: r => r.b?.vol },
     ...(monto > 0 ? [{ k: "dias", t: "Días", n: 1, titulo: "Días para armar la posición sin pasar del 20% del volumen diario", f: r => r.dias == null ? "—" : num(r.dias, 1), v: r => r.dias }] : []),
     ...(monto > 0 ? [{ k: "vn", t: "VN aprox.", n: 1, titulo: "Valor nominal para el monto simulado, al precio de la tabla, sin comisiones ni lámina", f: r => r.falta || !(r.px > 0) ? "—" : num(monto * r.peso / 100 / (r.px / 100), 0), v: r => r.px > 0 ? r.peso / r.px : null }] : []),

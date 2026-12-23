@@ -135,3 +135,41 @@ export function resolver(g, lo, hi) {
   for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; (g(m) > 0) === s ? (lo = m) : (hi = m); }
   return (lo + hi) / 2;
 }
+
+// ---------- calificaciones ----------
+// Dos escalas que nunca se mezclan. Internacional en escala S&P (las de Moody's, B2 → B); es la que ordena.
+// Nacional («AA(arg)», «AA+.ar») va aparte, como texto, con un rango propio que solo desempata: ahí «A1» no es A+.
+export const ESCALA = ["AAA", "AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-", "B+", "B", "B-", "CCC+", "CCC", "CCC-", "CC", "C", "D"];
+const MOODYS = { Aaa: "AAA", Aa1: "AA+", Aa2: "AA", Aa3: "AA-", A1: "A+", A2: "A", A3: "A-", Baa1: "BBB+", Baa2: "BBB", Baa3: "BBB-", Ba1: "BB+", Ba2: "BB", Ba3: "BB-", B1: "B+", B2: "B", B3: "B-", Caa1: "CCC+", Caa2: "CCC", Caa3: "CCC-", Ca: "CC" };
+const LOCAL = /\(arg\)|\.ar\b|\barg\b|\bAR\b/i;
+// nota internacional → índice en ESCALA (null si no es una nota internacional reconocible)
+export function rangoInt(t) {
+  t = String(t ?? "").trim();
+  if (!t || LOCAL.test(t)) return null;
+  const i = ESCALA.indexOf(MOODYS[t] || t.toUpperCase());
+  return i < 0 ? null : i;
+}
+// nota nacional → índice por sus letras, sin traducir desde Moody's
+export function rangoLocal(t) {
+  const m = String(t ?? "").replace(LOCAL, "").trim().toUpperCase().match(/^(AAA|AA|A|BBB|BB|B|CCC|CC|C|D)([+-]?)$/);
+  return m ? ESCALA.indexOf(m[1] + m[2]) : null;
+}
+// calificación de una ON: usa el campo oficial `calif` (agencias, exportado desde CEREBRO); si no está, la columna de
+// chamomberg, de la que solo se toma como internacional lo que es BB+ o peor y no lleva marca local.
+export function califDe(o) {
+  const c = o?.calif;
+  if (c) {
+    const int = rangoInt(c.int), em = rangoInt(c.emisor);
+    return { int, emisor: em != null && em !== int ? em : null, local: c.local || null, loc: rangoLocal(c.local),
+      origen: c.origen || "agencias", soberano: /soberano/i.test(c.origen || ""), aviso: c.aviso || null };
+  }
+  let int = null; const locales = [];
+  for (const t of String(o?.calificacion || "").split("/").map(s => s.trim()).filter(Boolean)) {
+    const i = rangoInt(t);
+    if (i != null && i >= ESCALA.indexOf("BB+")) { if (int == null || i > int) int = i; }
+    else locales.push(t);
+  }
+  const local = locales.join(" / ") || null;
+  return { int, emisor: null, local, loc: locales.length ? rangoLocal(locales[0]) : null,
+    origen: o?.calificacion ? "chamomberg" : null, soberano: false, aviso: o?.calificacion ? "sin cruzar con las agencias" : null };
+}
